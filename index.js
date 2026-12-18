@@ -11,6 +11,7 @@ const {
 } = require('@whiskeysockets/baileys');
 
 const config = require('./config');
+const { saveViewOnce } = require('./store');
 const { menuCommand } = require('./commands/menu');
 const { pingCommand } = require('./commands/ping');
 const { vvCommand } = require('./commands/vv');
@@ -174,6 +175,19 @@ async function startBot() {
                     if (!msg.message || msg.key.fromMe) continue;
 
                     const chatId = msg.key.remoteJid;
+
+                    // FICHIER MANQUANT CORRIGÉ : on capture la vue unique dès
+                    // qu'elle arrive (avant qu'elle soit "vue" et supprimée côté
+                    // WhatsApp), pour que .vv / .vv2 puissent la révéler même
+                    // sans être cités en réponse. Voir store.js.
+                    const incomingVO =
+                        msg.message.viewOnceMessageV2?.message ||
+                        msg.message.viewOnceMessage?.message ||
+                        null;
+                    if (incomingVO && (incomingVO.imageMessage || incomingVO.videoMessage)) {
+                        saveViewOnce(chatId, incomingVO);
+                    }
+
                     const text =
                         msg.message.conversation ||
                         msg.message.extendedTextMessage?.text ||
