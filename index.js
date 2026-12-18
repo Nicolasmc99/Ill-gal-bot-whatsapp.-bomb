@@ -11,6 +11,10 @@ const {
 const config = require('./config');
 const { menuCommand } = require('./commands/menu');
 const { pingCommand } = require('./commands/ping');
+const { vvCommand } = require('./commands/vv');
+const { vv2Command } = require('./commands/vv2');
+const { modeCommand } = require('./commands/mode');
+const { assistanceCommand } = require('./commands/assistance');
 
 // ═══════════════════════════════════════════
 //  1. SERVEUR WEB + AUTH
@@ -27,7 +31,6 @@ let pairingCode = null;
 let pairingRequested = false;
 let sock = null;
 
-// ─── Vérifie le mot de passe dans le header ───
 function checkAuth(req, res, next) {
     const pwd = req.headers['x-site-password'] || req.body.password;
     if (pwd !== config.SITE_PASSWORD) {
@@ -36,7 +39,6 @@ function checkAuth(req, res, next) {
     next();
 }
 
-// ─── Route : vérifier le mot de passe ───
 app.post('/auth', (req, res) => {
     const { password } = req.body;
     if (password === config.SITE_PASSWORD) {
@@ -45,7 +47,6 @@ app.post('/auth', (req, res) => {
     res.status(401).json({ status: 'error', message: 'Mot de passe incorrect' });
 });
 
-// ─── Route : pairing code (protégée) ───
 app.post('/pair', checkAuth, async (req, res) => {
     try {
         const phone = (req.body.phone || '').replace(/\D/g, '');
@@ -89,7 +90,6 @@ app.post('/pair', checkAuth, async (req, res) => {
     }
 });
 
-// ─── Route : statut (protégée) ───
 app.get('/status', checkAuth, (req, res) => {
     res.json({
         status: botStatus,
@@ -142,7 +142,6 @@ async function startBot() {
 
     sock.ev.on('creds.update', saveCreds);
 
-    // ─── Messages entrants ───
     sock.ev.on('messages.upsert', async ({ messages, type }) => {
         if (type !== 'notify') return;
 
@@ -161,7 +160,6 @@ async function startBot() {
             const [cmd] = body.split(/\s+/);
 
             try {
-                // Réactions : robotique + cœur blanc
                 await sock.sendMessage(chatId, {
                     react: { text: config.REACTIONS.ROBOT, key: msg.key }
                 });
@@ -175,6 +173,20 @@ async function startBot() {
                         break;
                     case 'ping':
                         await pingCommand(sock, chatId, msg);
+                        break;
+                    case 'vv':
+                        await vvCommand(sock, chatId, msg);
+                        break;
+                    case 'vv2':
+                        await vv2Command(sock, chatId, msg);
+                        break;
+                    case 'mode':
+                        await modeCommand(sock, chatId, msg, config);
+                        break;
+                    case 'assistance':
+                        await assistanceCommand(sock, chatId, msg);
+                        break;
+                    default:
                         break;
                 }
             } catch (err) {
