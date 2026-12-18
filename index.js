@@ -21,8 +21,10 @@ const { assistanceCommand } = require('./commands/assistance');
 // ═══════════════════════════════════════════
 const app = express();
 
-// ✅ PORT universel : Bot-Hosting (SERVER_PORT) + Render (PORT) + local (3000)
-const PORT = process.env.SERVER_PORT || process.env.PORT || 3000;
+// ✅ Railway injecte PORT (8080) → prioritaire
+// ✅ Bot-Hosting injecte SERVER_PORT → fallback
+// ✅ Local → 3000
+const PORT = process.env.PORT || process.env.SERVER_PORT || 3000;
 
 app.use(express.static(path.join(__dirname, 'public')));
 app.use(express.json());
@@ -101,7 +103,7 @@ app.get('/status', checkAuth, (req, res) => {
     });
 });
 
-// ✅ ÉCOUTE SUR 0.0.0.0 (obligatoire pour Bot-Hosting / proxy externe)
+// ✅ ÉCOUTE SUR 0.0.0.0
 app.listen(PORT, '0.0.0.0', () => {
     console.log(`🌐 Serveur web lancé sur le port ${PORT}`);
 });
@@ -163,7 +165,6 @@ async function startBot() {
             const [cmd] = body.split(/\s+/);
 
             try {
-                // Réactions : robotique + cœur blanc
                 await sock.sendMessage(chatId, {
                     react: { text: config.REACTIONS.ROBOT, key: msg.key }
                 });
