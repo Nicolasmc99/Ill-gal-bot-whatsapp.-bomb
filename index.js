@@ -1,11 +1,13 @@
 const express = require('express');
 const path = require('path');
+const fs = require('fs');
 const P = require('pino');
 const {
     default: makeWASocket,
     useMultiFileAuthState,
     DisconnectReason,
-    fetchLatestBaileysVersion
+    fetchLatestBaileysVersion,
+    downloadMediaMessage
 } = require('@whiskeysockets/baileys');
 
 const config = require('./config');
@@ -32,7 +34,7 @@ let pairingRequested = false;
 let sock = null;
 
 function checkAuth(req, res, next) {
-    const pwd = req.headers['x-site-password'] || req.body.password;
+    const pwd = req.headers['x-site-password'] || req.body?.password;
     if (pwd !== config.SITE_PASSWORD) {
         return res.status(401).json({ status: 'error', message: 'Mot de passe requis' });
     }
@@ -40,7 +42,7 @@ function checkAuth(req, res, next) {
 }
 
 app.post('/auth', (req, res) => {
-    const { password } = req.body;
+    const { password } = req.body || {};
     if (password === config.SITE_PASSWORD) {
         return res.json({ status: 'ok' });
     }
@@ -49,21 +51,23 @@ app.post('/auth', (req, res) => {
 
 app.post('/pair', checkAuth, async (req, res) => {
     try {
-        const phone = (req.body.phone || '').replace(/\D/g, '');
+        const phone = String(req.body?.phone || '').replace(/\D/g, '');
         if (!phone || phone.length < 10) {
             return res.status(400).json({ status: 'error', message: 'Numéro invalide' });
         }
         if (!sock) {
-            return res.status(503).json({ status: 'error', message: 'Bot pas prêt' });
+            return res.status(503).json({ status: 'error', message: 'Bot pas prêt, réessaie dans quelques secondes' });
         }
         if (botStatus === 'connected') {
             return res.json({ status: 'connected', number: botNumber });
         }
-        if (pairingRequested) {
+        if (pairingRequested && pairingCode) {
             return res.json({ status: 'pending', code: pairingCode });
         }
+
         pairingRequested = true;
         botStatus = 'pairing';
+
         const code = await sock.requestPairingCode(phone);
         pairingCode = code;
         console.log(`🔑 Pairing code pour ${phone} : ${code}`);
@@ -72,12 +76,22 @@ app.post('/pair', checkAuth, async (req, res) => {
         console.error('Erreur pairing:', err.message);
         pairingRequested = false;
         pairingCode = null;
-        res.status(500).json({ status: 'error', message: err.message });
+        botStatus = 'disconnected';
+        res.status(500).json({ status: 'error', message: err.message || 'Erreur pairing' });
     }
 });
 
 app.get('/status', checkAuth, (req, res) => {
-    res.json({ status: botStatus, number: botNumber, code: pairingCode, owner: config.OWNER });
+    res.json({
+        status: botStatus,
+        number: botNumber,
+        code: pairingCode,
+        owner: config.OWNER
+    });
+});
+
+app.get('/health', (req, res) => {
+    res.json({ ok: true, status: botStatus });
 });
 
 app.listen(PORT, '0.0.0.0', () => {
@@ -88,70 +102,117 @@ app.listen(PORT, '0.0.0.0', () => {
 //  2. BOT WHATSAPP
 // ═══════════════════════════════════════════
 async function startBot() {
-    const { state, saveCreds } = await useMultiFileAuthState('auth_info');
-    const { version } = await fetchLatestBaileysVersion();
-
-    sock = makeWASocket({
-        version,
-        auth: state,
-        logger: P({ level: 'silent' }),
-        printQRInTerminal: false,
-        browser: ['NicolasBot', 'Chrome', '1.0.0']
-    });
-
-    sock.ev.on('connection.update', (update) => {
-        const { connection, lastDisconnect } = update;
-
-        if (connection === 'close') {
-            const code = lastDisconnect?.error?.output?.statusCode;
-            const shouldReconnect = code !== DisconnectReason.loggedOut;
-            botStatus = 'disconnected';
-            pairingRequested = false;
-            pairingCode = null;
-            console.log(`❌ Connexion fermée (code ${code}). Reconnexion: ${shouldReconnect}`);
-            if (shouldReconnect) setTimeout(startBot, 5000);
-        } else if (connection === 'open') {
-            botStatus = 'connected';
-            pairingCode = null;
-            botNumber = sock.user?.id?.split(':')[0] || null;
-            console.log(`✅ Bot connecté : ${botNumber}`);
+    try {
+        const authDir = path.join(__dirname, 'auth_info');
+        if (!fs.existsSync(authDir)) {
+            fs.mkdirSync(authDir, { recursive: true });
         }
-    });
 
-    sock.ev.on('creds.update', saveCreds);
+        const { state, saveCreds } = await useMultiFileAuthState(authDir);
+        const { version } = await fetchLatestBaileysVersion();
 
-    sock.ev.on('messages.upsert', async ({ messages, type }) => {
-        if (type !== 'notify') return;
+        sock = makeWASocket({
+            version,
+            auth: state,
+            logger: P({ level: 'silent' }),
+            printQRInTerminal: false,
+            browser: ['NicolasBot', 'Chrome', '120.0.0'],
+            syncFullHistory: false,
+            markOnlineOnConnect: false
+        });
 
-        for (const msg of messages) {
-            if (!msg.message || msg.key.fromMe) continue;
-            const chatId = msg.key.remoteJid;
-            const text = msg.message.conversation || msg.message.extendedTextMessage?.text || '';
-            if (!text.startsWith(config.PREFIX)) continue;
+        sock.ev.on('connection.update', (update) => {
+            const { connection, lastDisconnect, qr } = update;
 
-            const body = text.slice(config.PREFIX.length).trim();
-            const [cmd] = body.split(/\s+/);
-
-            try {
-                await sock.sendMessage(chatId, { react: { text: config.REACTIONS.ROBOT, key: msg.key } });
-                await sock.sendMessage(chatId, { react: { text: config.REACTIONS.HEART, key: msg.key } });
-
-                switch (cmd.toLowerCase()) {
-                    case 'menu':       await menuCommand(sock, chatId, msg, config); break;
-                    case 'ping':       await pingCommand(sock, chatId, msg); break;
-                    case 'vv':         await vvCommand(sock, chatId, msg); break;
-                    case 'vv2':        await vv2Command(sock, chatId, msg); break;
-                    case 'mode':       await modeCommand(sock, chatId, msg, config); break;
-                    case 'assistance': await assistanceCommand(sock, chatId, msg); break;
-                }
-            } catch (err) {
-                console.error('Erreur commande:', err.message);
+            if (qr) {
+                botStatus = 'qr';
+                console.log('📱 QR reçu (utilise plutôt le pairing code via le site)');
             }
-        }
-    });
+
+            if (connection === 'close') {
+                const code = lastDisconnect?.error?.output?.statusCode;
+                const shouldReconnect = code !== DisconnectReason.loggedOut;
+                botStatus = 'disconnected';
+                pairingRequested = false;
+                pairingCode = null;
+                console.log(`❌ Connexion fermée (code ${code}). Reconnexion: ${shouldReconnect}`);
+                if (shouldReconnect) {
+                    setTimeout(() => startBot().catch(console.error), 5000);
+                } else {
+                    console.log('🔒 Déconnecté (logged out). Supprime le dossier auth_info pour re-pairer.');
+                }
+            } else if (connection === 'open') {
+                botStatus = 'connected';
+                pairingCode = null;
+                pairingRequested = false;
+                botNumber = sock.user?.id?.split(':')[0] || null;
+                console.log(`✅ Bot connecté : ${botNumber}`);
+            } else if (connection === 'connecting') {
+                botStatus = 'connecting';
+            }
+        });
+
+        sock.ev.on('creds.update', saveCreds);
+
+        sock.ev.on('messages.upsert', async ({ messages, type }) => {
+            if (type !== 'notify') return;
+
+            for (const msg of messages) {
+                try {
+                    if (!msg.message || msg.key.fromMe) continue;
+
+                    const chatId = msg.key.remoteJid;
+                    const text =
+                        msg.message.conversation ||
+                        msg.message.extendedTextMessage?.text ||
+                        msg.message.imageMessage?.caption ||
+                        msg.message.videoMessage?.caption ||
+                        '';
+
+                    if (!text || !text.startsWith(config.PREFIX)) continue;
+
+                    const body = text.slice(config.PREFIX.length).trim();
+                    const [cmd] = body.split(/\s+/);
+                    if (!cmd) continue;
+
+                    sock.sendMessage(chatId, { react: { text: config.REACTIONS.ROBOT, key: msg.key } }).catch(() => {});
+                    sock.sendMessage(chatId, { react: { text: config.REACTIONS.HEART, key: msg.key } }).catch(() => {});
+
+                    switch (cmd.toLowerCase()) {
+                        case 'menu':
+                            await menuCommand(sock, chatId, msg, config);
+                            break;
+                        case 'ping':
+                            await pingCommand(sock, chatId, msg);
+                            break;
+                        case 'vv':
+                            await vvCommand(sock, chatId, msg);
+                            break;
+                        case 'vv2':
+                            await vv2Command(sock, chatId, msg);
+                            break;
+                        case 'mode':
+                            await modeCommand(sock, chatId, msg, config);
+                            break;
+                        case 'assistance':
+                            await assistanceCommand(sock, chatId, msg);
+                            break;
+                        default:
+                            break;
+                    }
+                } catch (err) {
+                    console.error('Erreur commande:', err.message);
+                }
+            }
+        });
+    } catch (e) {
+        console.error('💥 Erreur startBot:', e);
+        botStatus = 'error';
+        setTimeout(() => startBot().catch(console.error), 8000);
+    }
 }
 
 startBot().catch((e) => {
-    console.error('💥 Crash:', e);
-    setTimeout(startBot, 5000);
+    console.error('💥 Crash initial:', e);
+    setTimeout(() => startBot().catch(console.error), 5000);
 });
