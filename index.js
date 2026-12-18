@@ -20,7 +20,9 @@ const { assistanceCommand } = require('./commands/assistance');
 //  1. SERVEUR WEB + AUTH
 // ═══════════════════════════════════════════
 const app = express();
-const PORT = process.env.PORT || 3000;
+
+// ✅ PORT universel : Bot-Hosting (SERVER_PORT) + Render (PORT) + local (3000)
+const PORT = process.env.SERVER_PORT || process.env.PORT || 3000;
 
 app.use(express.static(path.join(__dirname, 'public')));
 app.use(express.json());
@@ -99,7 +101,8 @@ app.get('/status', checkAuth, (req, res) => {
     });
 });
 
-app.listen(PORT, () => {
+// ✅ ÉCOUTE SUR 0.0.0.0 (obligatoire pour Bot-Hosting / proxy externe)
+app.listen(PORT, '0.0.0.0', () => {
     console.log(`🌐 Serveur web lancé sur le port ${PORT}`);
 });
 
@@ -160,6 +163,7 @@ async function startBot() {
             const [cmd] = body.split(/\s+/);
 
             try {
+                // Réactions : robotique + cœur blanc
                 await sock.sendMessage(chatId, {
                     react: { text: config.REACTIONS.ROBOT, key: msg.key }
                 });
@@ -202,7 +206,7 @@ startBot().catch((e) => {
 });
 
 // ═══════════════════════════════════════════
-//  3. ANTI-VEILLE (Render)
+//  3. ANTI-VEILLE (Render uniquement)
 // ═══════════════════════════════════════════
 setInterval(() => {
     const url = process.env.RENDER_EXTERNAL_URL;
