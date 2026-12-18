@@ -1,27 +1,40 @@
 const { downloadMediaMessage } = require('@whiskeysockets/baileys');
+const { getViewOnce } = require('../store');
 
 async function vvCommand(sock, chatId, message) {
     const quoted = message.message?.extendedTextMessage?.contextInfo?.quotedMessage;
 
-    if (!quoted) {
+    let content = null;
+
+    if (quoted) {
+        const viewOnce =
+            quoted.viewOnceMessageV2?.message ||
+            quoted.viewOnceMessage?.message ||
+            null;
+        content = viewOnce || quoted;
+    }
+
+    // BUG CORRIGE : si rien n'est cite (ou si la vue unique a deja ete
+    // "vue" et supprimee cote WhatsApp), on reprend la derniere vue
+    // unique recue dans cette conversation, mise de cote par store.js.
+    if (!content || (!content.imageMessage && !content.videoMessage)) {
+        content = getViewOnce(chatId) || content;
+    }
+
+    if (!content || (!content.imageMessage && !content.videoMessage)) {
         return await sock.sendMessage(chatId, {
             text: `╭──────────────╮
 │  ANTI-VUE    │
 ╰──────────────╯
 
 › Réponds à un message *vue unique*
-› avec *.vv* pour le révéler
+› avec *.vv* pour le révéler,
+› ou tape *.vv* juste après avoir
+› reçu une vue unique.
 
 — Nicolas Jovanny`
         }, { quoted: message });
     }
-
-    const viewOnce =
-        quoted.viewOnceMessageV2?.message ||
-        quoted.viewOnceMessage?.message ||
-        null;
-
-    const content = viewOnce || quoted;
 
     try {
         if (content.imageMessage) {
