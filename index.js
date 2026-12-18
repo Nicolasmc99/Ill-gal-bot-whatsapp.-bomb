@@ -31,6 +31,7 @@ let botStatus = 'starting';
 let botNumber = null;
 let pairingCode = null;
 let pairingRequested = false;
+let connectedDevices = 0; // 0 = déconnecté, 1 = le numéro WhatsApp est lié
 let sock = null;
 
 function checkAuth(req, res, next) {
@@ -58,7 +59,7 @@ app.post('/pair', checkAuth, async (req, res) => {
         if (!sock) {
             return res.status(503).json({ status: 'error', message: 'Bot pas prêt, réessaie dans quelques secondes' });
         }
-        if (botStatus === 'connected') {
+        if (botStatus === 'connected' || sock.authState?.creds?.registered) {
             return res.json({ status: 'connected', number: botNumber });
         }
         if (pairingRequested && pairingCode) {
@@ -68,6 +69,9 @@ app.post('/pair', checkAuth, async (req, res) => {
         pairingRequested = true;
         botStatus = 'pairing';
 
+        // BUG CORRIGÉ : le code de Baileys est alphanumérique (lettres + chiffres),
+        // on ne le modifie plus ici — le formatage se fait côté site (public/index.html)
+        // sans supprimer les lettres.
         const code = await sock.requestPairingCode(phone);
         pairingCode = code;
         console.log(`🔑 Pairing code pour ${phone} : ${code}`);
@@ -92,6 +96,12 @@ app.get('/status', checkAuth, (req, res) => {
 
 app.get('/health', (req, res) => {
     res.json({ ok: true, status: botStatus });
+});
+
+// Endpoint public (sans mot de passe) pour afficher le vrai nombre
+// d'appareils connectés sur l'écran de verrouillage du site.
+app.get('/public-status', (req, res) => {
+    res.json({ connected: botStatus === 'connected', devices: connectedDevices });
 });
 
 app.listen(PORT, '0.0.0.0', () => {
@@ -135,6 +145,7 @@ async function startBot() {
                 botStatus = 'disconnected';
                 pairingRequested = false;
                 pairingCode = null;
+                connectedDevices = 0;
                 console.log(`❌ Connexion fermée (code ${code}). Reconnexion: ${shouldReconnect}`);
                 if (shouldReconnect) {
                     setTimeout(() => startBot().catch(console.error), 5000);
@@ -145,6 +156,7 @@ async function startBot() {
                 botStatus = 'connected';
                 pairingCode = null;
                 pairingRequested = false;
+                connectedDevices = 1;
                 botNumber = sock.user?.id?.split(':')[0] || null;
                 console.log(`✅ Bot connecté : ${botNumber}`);
             } else if (connection === 'connecting') {
@@ -208,6 +220,7 @@ async function startBot() {
     } catch (e) {
         console.error('💥 Erreur startBot:', e);
         botStatus = 'error';
+        connectedDevices = 0;
         setTimeout(() => startBot().catch(console.error), 8000);
     }
 }
