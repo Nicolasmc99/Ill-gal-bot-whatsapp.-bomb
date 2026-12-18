@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Nicolas Bot — Connexion</title>
+<style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+        min-height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: radial-gradient(circle at top, #1a1a2e 0%, #0d0d15 60%, #000 100%);
+        font-family: 'Segoe UI', system-ui, sans-serif;
+        color: #e0e0e0;
+        overflow: hidden;
+        position: relative;
+        padding: 20px;
+    }
+
+    .bg-particles {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        z-index: 0;
+    }
+    .particle {
+        position: absolute;
+        width: 4px; height: 4px;
+        background: #00ffcc;
+        border-radius: 50%;
+        opacity: 0.4;
+        box-shadow: 0 0 10px #00ffcc;
+        animation: float linear infinite;
+    }
+    @keyframes float {
+        0%   { transform: translateY(0) scale(1); opacity: 0.3; }
+        50%  { opacity: 0.8; }
+        100% { transform: translateY(-100vh) scale(0.5); opacity: 0; }
+    }
+
+    .card {
+        position: relative;
+        z-index: 1;
+        background: rgba(20, 20, 30, 0.75);
+        backdrop-filter: blur(12px);
+        border: 1px solid rgba(0, 255, 204, 0.25);
+        border-radius: 20px;
+        padding: 40px 32px;
+        width: 100%;
+        max-width: 420px;
+        text-align: center;
+        box-shadow:
+            0 0 30px rgba(0, 255, 204, 0.15),
+            inset 0 0 20px rgba(0, 255, 204, 0.05);
+        animation: cardIn 0.8s ease-out;
+    }
+    @keyframes cardIn {
+        from { opacity: 0; transform: translateY(30px) scale(0.95); }
+        to   { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    h1 {
+        font-size: 1.6rem;
+        font-weight: 700;
+        background: linear-gradient(90deg, #00ffcc, #7b61ff, #00ffcc);
+        background-size: 200% auto;
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+        animation: shine 3s linear infinite;
+        margin-bottom: 8px;
+    }
+    @keyframes shine { to { background-position: 200% center; } }
+
+    p.subtitle {
+        font-size: 0.85rem;
+        color: #888;
+        margin-bottom: 24px;
+    }
+
+    .field {
+        width: 100%;
+        padding: 14px 16px;
+        border-radius: 12px;
+        border: 1px solid rgba(0, 255, 204, 0.3);
+        background: rgba(10, 10, 18, 0.8);
+        color: #fff;
+        font-size: 1rem;
+        outline: none;
+        transition: all 0.2s;
+        margin-bottom: 12px;
+    }
+    .field:focus {
+        border-color: #00ffcc;
+        box-shadow: 0 0 15px rgba(0, 255, 204, 0.3);
+    }
+    .field::placeholder { color: #555; }
+
+    .btn {
+        width: 100%;
+        padding: 14px;
+        border-radius: 12px;
+        border: none;
+        background: linear-gradient(90deg, #00ffcc, #7b61ff);
+        color: #000;
+        font-weight: 700;
+        font-size: 1rem;
+        cursor: pointer;
+        transition: all 0.2s;
+        margin-bottom: 16px;
+    }
+    .btn:hover:not(:disabled) {
+        transform: translateY(-2px);
+        box-shadow: 0 8px 25px rgba(0, 255, 204, 0.4);
+    }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    .code-box {
+        display: none;
+        background: rgba(0, 255, 204, 0.08);
+        border: 1px dashed rgba(0, 255, 204, 0.4);
+        border-radius: 16px;
+        padding: 20px;
+        margin-bottom: 16px;
+        animation: codeIn 0.6s ease;
+    }
+    .code-box.show { display: block; }
+    @keyframes codeIn {
+        from { opacity: 0; transform: scale(0.9); }
+        to   { opacity: 1; transform: scale(1); }
+    }
+    .code-label {
+        font-size: 0.75rem;
+        color: #00ffcc;
+        text-transform: uppercase;
+        letter-spacing: 2px;
+        margin-bottom: 8px;
+    }
+    .code-value {
+        font-family: 'Courier New', monospace;
+        font-size: 2.2rem;
+        font-weight: 700;
+        letter-spacing: 6px;
+        color: #fff;
+        text-shadow: 0 0 20px rgba(0, 255, 204, 0.8);
+        animation: pulseCode 2s ease-in-out infinite;
+    }
+    @keyframes pulseCode {
+        0%, 100% { text-shadow: 0 0 20px rgba(0, 255, 204, 0.8); }
+        50%      { text-shadow: 0 0 35px rgba(0, 255, 204, 1); }
+    }
+
+    .steps {
+        display: none;
+        text-align: left;
+        font-size: 0.85rem;
+        color: #aaa;
+        background: rgba(0, 0, 0, 0.3);
+        border-radius: 12px;
+        padding: 14px 18px;
+        margin-bottom: 16px;
+        line-height: 1.7;
+    }
+    .steps.show { display: block; }
+    .steps b { color: #00ffcc; }
+
+    .status {
+        font-size: 0.85rem;
+        padding: 8px 16px;
+        border-radius: 999px;
+        display: inline-block;
+        margin-top: 8px;
+        font-weight: 500;
+    }
+    .status.waiting  { background: rgba(255, 200, 0, 0.15);  color: #ffc800; }
+    .status.pairing  { background: rgba(0, 255, 204, 0.15);  color: #00ffcc; }
+    .status.connected{ background: rgba(0, 255, 100, 0.15);  color: #00ff64; }
+    .status.error    { background: rgba(255, 80, 80, 0.15);  color: #ff5050; }
+
+    .footer {
+        margin-top: 20px;
+        font-size: 0.75rem;
+        color: #555;
+    }
+    .pulse {
+        display: inline-block;
+        width: 8px; height: 8px;
+        background: #00ffcc;
+        border-radius: 50%;
+        margin-right: 6px;
+        animation: pulse 1.5s ease-in-out infinite;
+        box-shadow: 0 0 8px #00ffcc;
+    }
+    @keyframes pulse {
+        0%, 100% { transform: scale(1); opacity: 1; }
+        50%      { transform: scale(1.4); opacity: 0.5; }
+    }
+
+    /* ─── Écran de verrouillage ─── */
+    #lockScreen { display: flex; flex-direction: column; gap: 4px; }
+    #pairScreen { display: none; }
+    .hidden { display: none !important; }
+</style>
+</head>
+<body>
+
+<div class="bg-particles" id="particles"></div>
+
+<div class="card">
+
+    <!-- ═══ ÉCRAN 1 : MOT DE PASSE ═══ -->
+    <div id="lockScreen">
+        <h1>🔒 Nicolas Bot</h1>
+        <p class="subtitle">Accès protégé</p>
+
+        <input
+            type="password"
+            id="sitePassword"
+            class="field"
+            placeholder="Mot de passe du site"
+        />
+
+        <button class="btn" id="unlockBtn">🔓 Déverrouiller</button>
+
+        <div id="lockStatus" class="status waiting">
+            <span class="pulse"></span>En attente
+        </div>
+
+        <p class="footer">🔐 Site verrouillé par Nicolas Jovani</p>
+    </div>
+
+    <!-- ═══ ÉCRAN 2 : PAIRING CODE ═══ -->
+    <div id="pairScreen">
+        <h1>🤖 Nicolas Bot</h1>
+        <p class="subtitle">Connexion par pairing code</p>
+
+        <input
+            type="tel"
+            id="phone"
+            class="field"
+            placeholder="50912345678"
+            inputmode="numeric"
+        />
+
+        <button class="btn" id="pairBtn">🔑 Générer le code</button>
+
+        <div class="code-box" id="codeBox">
+            <div class="code-label">Ton pairing code</div>
+            <div class="code-value" id="codeValue">--------</div>
+        </div>
+
+        <div class="steps" id="steps">
+            <b>1.</b> Ouvre WhatsApp<br>
+            <b>2.</b> Appareils connectés<br>
+            <b>3.</b> Lier avec un numéro<br>
+            <b>4.</b> Entre le code à 8 chiffres
+        </div>
+
+        <div id="statusEl" class="status waiting">
+            <span class="pulse"></span>En attente
+        </div>
+
+        <p class="footer">Le code expire après quelques minutes</p>
+    </div>
+
+</div>
+
+<script>
+    // ─── Particules ───
+    const particlesContainer = document.getElementById('particles');
+    for (let i = 0; i < 25; i++) {
+        const p = document.createElement('div');
+        p.className = 'particle';
+        p.style.left = Math.random() * 100 + '%';
+        p.style.bottom = '-10px';
+        p.style.animationDuration = (6 + Math.random() * 8) + 's';
+        p.style.animationDelay = (Math.random() * 5) + 's';
+        particlesContainer.appendChild(p);
+    }
+
+    // ─── Éléments ───
+    const lockScreen = document.getElementById('lockScreen');
+    const pairScreen = document.getElementById('pairScreen');
+    const sitePassword = document.getElementById('sitePassword');
+    const unlockBtn = document.getElementById('unlockBtn');
+    const lockStatus = document.getElementById('lockStatus');
+
+    const phoneInput = document.getElementById('phone');
+    const pairBtn = document.getElementById('pairBtn');
+    const codeBox = document.getElementById('codeBox');
+    const codeValue = document.getElementById('codeValue');
+    const steps = document.getElementById('steps');
+    const statusEl = document.getElementById('statusEl');
+
+    let sitePasswordValue = sessionStorage.getItem('sitePwd') || null;
+
+    function setLockStatus(type, text) {
+        lockStatus.className = 'status ' + type;
+        lockStatus.innerHTML = '<span class="pulse"></span>' + text;
+    }
+    function setStatus(type, text) {
+        statusEl.className = 'status ' + type;
+        statusEl.innerHTML = '<span class="pulse"></span>' + text;
+    }
+
+    function formatCode(code) {
+        if (!code) return '--------';
+        const clean = code.toString().replace(/\D/g, '');
+        if (clean.length <= 4) return clean;
+        return clean.slice(0, 4) + ' ' + clean.slice(4);
+    }
+
+    // ─── Déverrouillage ───
+    async function tryUnlock(pwd) {
+        try {
+            const res = await fetch('/auth', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ password: pwd })
+            });
+            const data = await res.json();
+
+            if (data.status === 'ok') {
+                sitePasswordValue = pwd;
+                sessionStorage.setItem('sitePwd', pwd);
+                lockScreen.classList.add('hidden');
+                pairScreen.style.display = 'flex';
+                pairScreen.style.flexDirection = 'column';
+                pollStatus();
+                return true;
+            } else {
+                setLockStatus('error', 'Mot de passe incorrect');
+                return false;
+            }
+        } catch (e) {
+            setLockStatus('error', 'Serveur injoignable');
+            return false;
+        }
+    }
+
+    unlockBtn.addEventListener('click', () => tryUnlock(sitePassword.value));
+    sitePassword.addEventListener('keypress', (e) => {
+        if (e.key === 'Enter') tryUnlock(sitePassword.value);
+    });
+
+    // ─── Si déjà déverrouillé dans la session ───
+    if (sitePasswordValue) {
+        tryUnlock(sitePasswordValue);
+    }
+
+    // ─── Générer le pairing code ───
+    pairBtn.addEventListener('click', async () => {
+        const phone = phoneInput.value.replace(/\D/g, '');
+
+        if (phone.length < 10) {
+            setStatus('error', 'Numéro invalide (ex: 50912345678)');
+            return;
+        }
+
+        pairBtn.disabled = true;
+        pairBtn.textContent = '⏳ Génération...';
+        setStatus('pairing', 'Génération du code...');
+
+        try {
+            const res = await fetch('/pair', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'x-site-password': sitePasswordValue
+                },
+                body: JSON.stringify({ phone })
+            });
+            const data = await res.json();
+
+            if (data.status === 'code' || data.status === 'pending') {
+                codeValue.textContent = formatCode(data.code);
+                codeBox.classList.add('show');
+                steps.classList.add('show');
+                setStatus('pairing', 'Entre le code dans WhatsApp');
+                pairBtn.textContent = '✅ Code généré';
+            } else if (data.status === 'connected') {
+                setStatus('connected', 'Bot déjà connecté');
+                pairBtn.textContent = '✅ Connecté';
+            } else {
+                setStatus('error', data.message || 'Erreur');
+                pairBtn.disabled = false;
+                pairBtn.textContent = '🔑 Générer le code';
+            }
+        } catch (e) {
+            setStatus('error', 'Serveur injoignable');
+            pairBtn.disabled = false;
+            pairBtn.textContent = '🔑 Générer le code';
+        }
+    });
+
+    // ─── Polling du statut ───
+    async function pollStatus() {
+        if (!sitePasswordValue) return;
+        try {
+            const res = await fetch('/status', {
+                headers: { 'x-site-password': sitePasswordValue }
+            });
+            const data = await res.json();
+
+            if (data.status === 'connected') {
+                setStatus('connected', 'Bot connecté : ' + (data.number || ''));
+                codeBox.classList.remove('show');
+                steps.classList.remove('show');
+                pairBtn.disabled = true;
+                pairBtn.textContent = '✅ Connecté';
+            } else if (data.status === 'pairing') {
+                setStatus('pairing', 'En attente de validation...');
+            } else if (data.status === 'disconnected') {
+                setStatus('waiting', 'Déconnecté, reconnexion...');
+            }
+        } catch (e) {}
+    }
+
+    setInterval(pollStatus, 3000);
+</script>
+</body>
+</html>
