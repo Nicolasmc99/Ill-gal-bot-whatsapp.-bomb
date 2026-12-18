@@ -17,14 +17,10 @@ const { modeCommand } = require('./commands/mode');
 const { assistanceCommand } = require('./commands/assistance');
 
 // ═══════════════════════════════════════════
-//  1. SERVEUR WEB + AUTH
+//  1. SERVEUR WEB
 // ═══════════════════════════════════════════
 const app = express();
-
-// ✅ Railway injecte PORT (8080) → prioritaire
-// ✅ Bot-Hosting injecte SERVER_PORT → fallback
-// ✅ Local → 3000
-const PORT = process.env.PORT || process.env.SERVER_PORT || 3000;
+const PORT = process.env.SERVER_PORT || process.env.PORT || 3000;
 
 app.use(express.static(path.join(__dirname, 'public')));
 app.use(express.json());
@@ -54,38 +50,24 @@ app.post('/auth', (req, res) => {
 app.post('/pair', checkAuth, async (req, res) => {
     try {
         const phone = (req.body.phone || '').replace(/\D/g, '');
-
         if (!phone || phone.length < 10) {
-            return res.status(400).json({
-                status: 'error',
-                message: 'Numéro invalide (ex: 50912345678)'
-            });
+            return res.status(400).json({ status: 'error', message: 'Numéro invalide' });
         }
-
         if (!sock) {
-            return res.status(503).json({
-                status: 'error',
-                message: 'Bot pas encore prêt, réessaie dans 3s'
-            });
+            return res.status(503).json({ status: 'error', message: 'Bot pas prêt' });
         }
-
         if (botStatus === 'connected') {
             return res.json({ status: 'connected', number: botNumber });
         }
-
         if (pairingRequested) {
             return res.json({ status: 'pending', code: pairingCode });
         }
-
         pairingRequested = true;
         botStatus = 'pairing';
-
         const code = await sock.requestPairingCode(phone);
         pairingCode = code;
-
         console.log(`🔑 Pairing code pour ${phone} : ${code}`);
         res.json({ status: 'code', code });
-
     } catch (err) {
         console.error('Erreur pairing:', err.message);
         pairingRequested = false;
@@ -95,15 +77,9 @@ app.post('/pair', checkAuth, async (req, res) => {
 });
 
 app.get('/status', checkAuth, (req, res) => {
-    res.json({
-        status: botStatus,
-        number: botNumber,
-        code: pairingCode,
-        owner: config.OWNER
-    });
+    res.json({ status: botStatus, number: botNumber, code: pairingCode, owner: config.OWNER });
 });
 
-// ✅ ÉCOUTE SUR 0.0.0.0
 app.listen(PORT, '0.0.0.0', () => {
     console.log(`🌐 Serveur web lancé sur le port ${PORT}`);
 });
@@ -129,14 +105,11 @@ async function startBot() {
         if (connection === 'close') {
             const code = lastDisconnect?.error?.output?.statusCode;
             const shouldReconnect = code !== DisconnectReason.loggedOut;
-
             botStatus = 'disconnected';
             pairingRequested = false;
             pairingCode = null;
-
             console.log(`❌ Connexion fermée (code ${code}). Reconnexion: ${shouldReconnect}`);
             if (shouldReconnect) setTimeout(startBot, 5000);
-
         } else if (connection === 'open') {
             botStatus = 'connected';
             pairingCode = null;
@@ -152,47 +125,24 @@ async function startBot() {
 
         for (const msg of messages) {
             if (!msg.message || msg.key.fromMe) continue;
-
             const chatId = msg.key.remoteJid;
-            const text =
-                msg.message.conversation ||
-                msg.message.extendedTextMessage?.text ||
-                '';
-
+            const text = msg.message.conversation || msg.message.extendedTextMessage?.text || '';
             if (!text.startsWith(config.PREFIX)) continue;
 
             const body = text.slice(config.PREFIX.length).trim();
             const [cmd] = body.split(/\s+/);
 
             try {
-                await sock.sendMessage(chatId, {
-                    react: { text: config.REACTIONS.ROBOT, key: msg.key }
-                });
-                await sock.sendMessage(chatId, {
-                    react: { text: config.REACTIONS.HEART, key: msg.key }
-                });
+                await sock.sendMessage(chatId, { react: { text: config.REACTIONS.ROBOT, key: msg.key } });
+                await sock.sendMessage(chatId, { react: { text: config.REACTIONS.HEART, key: msg.key } });
 
                 switch (cmd.toLowerCase()) {
-                    case 'menu':
-                        await menuCommand(sock, chatId, msg, config);
-                        break;
-                    case 'ping':
-                        await pingCommand(sock, chatId, msg);
-                        break;
-                    case 'vv':
-                        await vvCommand(sock, chatId, msg);
-                        break;
-                    case 'vv2':
-                        await vv2Command(sock, chatId, msg);
-                        break;
-                    case 'mode':
-                        await modeCommand(sock, chatId, msg, config);
-                        break;
-                    case 'assistance':
-                        await assistanceCommand(sock, chatId, msg);
-                        break;
-                    default:
-                        break;
+                    case 'menu':       await menuCommand(sock, chatId, msg, config); break;
+                    case 'ping':       await pingCommand(sock, chatId, msg); break;
+                    case 'vv':         await vvCommand(sock, chatId, msg); break;
+                    case 'vv2':        await vv2Command(sock, chatId, msg); break;
+                    case 'mode':       await modeCommand(sock, chatId, msg, config); break;
+                    case 'assistance': await assistanceCommand(sock, chatId, msg); break;
                 }
             } catch (err) {
                 console.error('Erreur commande:', err.message);
@@ -202,15 +152,6 @@ async function startBot() {
 }
 
 startBot().catch((e) => {
-    console.error('💥 Crash au démarrage:', e);
+    console.error('💥 Crash:', e);
     setTimeout(startBot, 5000);
 });
-
-// ═══════════════════════════════════════════
-//  3. ANTI-VEILLE (Render uniquement)
-// ═══════════════════════════════════════════
-setInterval(() => {
-    const url = process.env.RENDER_EXTERNAL_URL;
-    if (!url) return;
-    fetch(url).catch(() => {});
-}, 4 * 60 * 1000);
